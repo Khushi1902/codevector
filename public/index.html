@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Product Browser</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 30px auto; background:#0f172a; color:#e2e8f0; }
+  h1 { font-size: 1.4rem; }
+  #controls { margin-bottom: 16px; display:flex; gap:10px; align-items:center; }
+  select, button { padding:8px 12px; border-radius:6px; border:1px solid #334155; background:#1e293b; color:#e2e8f0; }
+  button { cursor:pointer; }
+  button:disabled { opacity:0.4; cursor:not-allowed; }
+  table { width:100%; border-collapse: collapse; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid #334155; font-size:0.9rem; }
+  th { color:#94a3b8; }
+  #status { color:#94a3b8; font-size:0.85rem; margin-top:10px; }
+</style>
+</head>
+<body>
+  <h1>Product Browser</h1>
+  <div id="controls">
+    <select id="category"><option value="">All categories</option></select>
+    <button id="prevBtn" disabled>Previous</button>
+    <button id="nextBtn">Next</button>
+  </div>
+  <table>
+    <thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Price</th><th>Created</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div id="status"></div>
+
+<script>
+  // Set this to your deployed backend URL.
+  const API_BASE = 'http://localhost:3000';
+
+  const rowsEl = document.getElementById('rows');
+  const statusEl = document.getElementById('status');
+  const categoryEl = document.getElementById('category');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+
+  let cursorStack = [null]; // stack of cursors so "Previous" can go back
+  let currentCursorIndex = 0;
+  let nextCursor = null;
+
+  async function loadCategories() {
+    const res = await fetch(`${API_BASE}/categories`);
+    const data = await res.json();
+    for (const c of data.categories) {
+      const opt = document.createElement('option');
+      opt.value = c; opt.textContent = c;
+      categoryEl.appendChild(opt);
+    }
+  }
+
+  async function loadPage(cursor) {
+    statusEl.textContent = 'Loading...';
+    const params = new URLSearchParams({ limit: 20 });
+    if (cursor) params.set('cursor', cursor);
+    if (categoryEl.value) params.set('category', categoryEl.value);
+
+    const res = await fetch(`${API_BASE}/products?${params.toString()}`);
+    const data = await res.json();
+
+    rowsEl.innerHTML = '';
+    for (const p of data.items) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${p.id}</td><td>${p.name}</td><td>${p.category}</td><td>$${p.price}</td><td>${new Date(p.created_at).toLocaleString()}</td>`;
+      rowsEl.appendChild(tr);
+    }
+
+    nextCursor = data.nextCursor;
+    nextBtn.disabled = !data.hasMore;
+    statusEl.textContent = `Showing ${data.items.length} products.`;
+  }
+
+  prevBtn.addEventListener('click', () => {
+    if (currentCursorIndex > 0) {
+      currentCursorIndex -= 1;
+      loadPage(cursorStack[currentCursorIndex]);
+      prevBtn.disabled = currentCursorIndex === 0;
+    }
+  });
+
+  nextBtn.addEventListener('click', () => {
+    if (nextCursor) {
+      currentCursorIndex += 1;
+      cursorStack[currentCursorIndex] = nextCursor;
+      loadPage(nextCursor);
+      prevBtn.disabled = false;
+    }
+  });
+
+  categoryEl.addEventListener('change', () => {
+    cursorStack = [null];
+    currentCursorIndex = 0;
+    prevBtn.disabled = true;
+    loadPage(null);
+  });
+
+  loadCategories();
+  loadPage(null);
+</script>
+</body>
+</html>
